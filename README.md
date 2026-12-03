@@ -6,7 +6,8 @@ This repository contains both the original Python VPython scene and a static bro
 
 1. Open the repository's **Settings → Pages**.
 2. Set the build and deployment source to **GitHub Actions**.
-3. Pushes to `master` will deploy the site through `.github/workflows/pages.yml`.
+3. Open **Actions → Deploy GitHub Pages → Run workflow** and run it on `master` for the first deployment.
+4. Later pushes to `master` deploy automatically through `.github/workflows/pages.yml`.
 
 The site URL is `https://c22co.github.io/lily/` after the first successful Pages deployment. The page loads Three.js from jsDelivr, so visitors need an internet connection.
 
