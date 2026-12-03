@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <title>Pink Lily</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      background: #000;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      overscroll-behavior: none;
+      touch-action: none;
+    }
+
+    body,
+    canvas {
+      display: block;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="lily" aria-label="A slowly spinning tiled pink lily"></canvas>
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js";
+
+    const canvas = document.querySelector("#lily");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 1);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+
+    const camera = new THREE.OrthographicCamera(-2.5, 2.5, 2.5, -2.5, 0.1, 30);
+    camera.position.set(0, 9, 0);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+    const keyLight = new THREE.DirectionalLight(0xffd9eb, 1.2);
+    keyLight.position.set(-2.5, 7, 3.5);
+    scene.add(keyLight);
+
+    const flower = new THREE.Group();
+    scene.add(flower);
+
+    const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const ovalGeometry = new THREE.SphereGeometry(0.5, 8, 6);
+    const tileMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.68,
+      metalness: 0.02,
+      emissive: 0x160812,
+      emissiveIntensity: 0.28,
+    });
+    const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82 });
+
+    const facets = {
+      boxes: [],
+      ovals: [],
+      glints: [],
+    };
+
+    let seed = 173;
+    function random() {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    }
+
+    function mixColor(start, end, amount) {
+      return new THREE.Color(start).lerp(new THREE.Color(end), amount);
+    }
+
+    function addFacet(shape, position, size, color, rotation = 0, target = facets) {
+      target[shape].push({ position, size, color, rotation });
+    }
+
+    function makeTiledSurface({
+      heading,
+      length,
+      width,
+      inner,
+      edge,
+      accents = [],
+      rise,
+      curl,
+      startRadius = 0,
+      rows,
+      columns,
+      leaf = false,
+    }) {
+      const directionX = Math.cos(heading);
+      const directionZ = Math.sin(heading);
+      const sideX = -directionZ;
+      const sideZ = directionX;
+      const rowLength = length / rows;
+      const lightColumns = new Set([Math.floor(columns / 2) - 2, Math.floor(columns / 2), Math.floor(columns / 2) + 2]);
+
+      for (let row = 0; row < rows; row += 1) {
+        const along = (row + 0.5) / rows;
+        const taper = Math.sin(Math.PI * along) ** 0.78;
+
+        for (let column = 0; column < columns; column += 1) {
+          const across = (2 * (column + 0.5)) / columns - 1;
+          if (Math.abs(across) > taper) continue;
+
+          const radius = startRadius + length * along;
+          const offset = width * taper * across;
+          const tileWidth = (2 * width * taper) / columns;
+          const tileSize = Math.min(rowLength, tileWidth) * (0.48 + random() * 0.34);
+          if (tileSize < 0.009) continue;
+
+          const height = rise * Math.sin(Math.PI * along) + 0.7 * rise * along ** 3
+            + curl * Math.abs(across) ** 1.7 * taper + (leaf ? -0.035 : 0);
+          const position = [
+            directionX * radius + sideX * offset,
+            height,
+            directionZ * radius + sideZ * offset,
+          ];
+          let tileColor = mixColor(inner, edge, Math.min(1, 0.12 + along * 0.62 + Math.abs(across) * 0.18));
+          if (accents.length && random() < 0.42) {
+            tileColor.lerp(new THREE.Color(accents[Math.floor(random() * accents.length)]), 0.16 + random() * 0.2);
+          }
+
+          const size = leaf
+            ? [tileSize * (0.78 + random() * 0.2), 0.025, tileSize * (0.52 + random() * 0.25)]
+            : [tileSize, 0.028, tileSize];
+          const shape = random() < (leaf ? 0.36 : 0.24) ? "ovals" : "boxes";
+          addFacet(shape, position, size, tileColor, (random() - 0.5) * 0.42);
+
+          if (!leaf && lightColumns.has(column) && row > rows * 0.24 && row < rows - 5 && row % 7 >= 2 && row % 7 <= 4) {
+            addFacet("glints", [position[0], position[1] + 0.019, position[2]], [rowLength * 0.68, 0.008, 0.008], new THREE.Color(0xfff0f8), heading);
+          }
+        }
+      }
+    }
+
+    const petalAccents = ["#f0549d", "#e17bc2", "#aa71da", "#86a9f5", "#a9c5ff"];
+    const petalBase = ["#ffd7e8", "#ffe2ef", "#f7c9e7", "#f9d8ee", "#f7cbe3", "#ffe0ec"];
+    const petalEdge = ["#bd427c", "#c14e91", "#ac4e8e", "#b9508b", "#a94782", "#c34b82"];
+
+    for (let petal = 0; petal < 6; petal += 1) {
+      makeTiledSurface({
+        heading: (petal * Math.PI) / 3,
+        length: petal % 2 === 0 ? 1.72 : 1.58,
+        width: petal % 2 === 0 ? 0.48 : 0.43,
+        inner: petalBase[petal],
+        edge: petalEdge[petal],
+        accents: petalAccents,
+        rise: 0.35,
+        curl: 0.22,
+        startRadius: 0.03,
+        rows: 32,
+        columns: 15,
+      });
+    }
+
+    const leafAccents = ["#287b61", "#45a18a", "#72b5a0"];
+    for (const [heading, length] of [[Math.PI / 6, 1.12], [5 * Math.PI / 6, 1.02], [3 * Math.PI / 2, 1.18]]) {
+      makeTiledSurface({
+        heading,
+        length,
+        width: 0.22,
+        inner: "#174a39",
+        edge: "#5a9c67",
+        accents: leafAccents,
+        rise: 0.055,
+        curl: 0.035,
+        startRadius: 0.92,
+        rows: 26,
+        columns: 10,
+        leaf: true,
+      });
+    }
+
+    for (let stamen = 0; stamen < 6; stamen += 1) {
+      const angle = (stamen * Math.PI) / 3 + Math.PI / 12;
+      const directionX = Math.cos(angle);
+      const directionZ = Math.sin(angle);
+      const baseRadius = 0.08;
+      const tipRadius = 0.62;
+
+      for (let segment = 0; segment < 15; segment += 1) {
+        const along = (segment + 0.5) / 15;
+        const radius = baseRadius + (tipRadius - baseRadius) * along;
+        const centerColor = mixColor("#a456a4", "#ffd064", along);
+        centerColor.lerp(new THREE.Color("#ff8dbd"), 0.18 * Math.sin(Math.PI * along));
+        const size = 0.034 + 0.006 * ((segment + stamen) % 3);
+        const shape = (segment + stamen) % 4 === 0 ? "ovals" : "boxes";
+        addFacet(shape, [directionX * radius, 0.12 + 0.04 * Math.sin(along * Math.PI), directionZ * radius], [size, 0.032, size * (shape === "ovals" ? 0.72 : 1)], centerColor, angle);
+      }
+
+      for (let anther = -2; anther <= 2; anther += 1) {
+        const radius = tipRadius;
+        const side = anther * 0.026;
+        const shape = anther % 2 === 0 ? "boxes" : "ovals";
+        addFacet(
+          shape,
+          [directionX * radius - directionZ * side, 0.18, directionZ * radius + directionX * side],
+          [0.046, 0.035, shape === "ovals" ? 0.034 : 0.046],
+          mixColor("#ff8f54", "#ffe076", (anther + 2) / 4),
+          angle,
+        );
+      }
+    }
+
+    for (let x = -2; x <= 2; x += 1) {
+      for (let z = -2; z <= 2; z += 1) {
+        const distanceSquared = x * x + z * z;
+        if (distanceSquared > 5) continue;
+        const blend = 1 - distanceSquared / 6;
+        const shape = (x - z) % 2 === 0 ? "boxes" : "ovals";
+        addFacet(
+          shape,
+          [x * 0.035, 0.22, z * 0.035],
+          [0.039, 0.035, shape === "ovals" ? 0.03 : 0.039],
+          mixColor("#d84986", "#ffe06b", blend),
+        );
+      }
+    }
+
+    function addInstances(items, geometry, material) {
+      if (!items.length) return;
+      const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+      const transform = new THREE.Object3D();
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        transform.position.set(...item.position);
+        transform.rotation.set(0, item.rotation, 0);
+        transform.scale.set(...item.size);
+        transform.updateMatrix();
+        mesh.setMatrixAt(index, transform.matrix);
+        mesh.setColorAt(index, item.color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      flower.add(mesh);
+    }
+
+    addInstances(facets.boxes, boxGeometry, tileMaterial);
+    addInstances(facets.ovals, ovalGeometry, tileMaterial);
+    addInstances(facets.glints, boxGeometry, glintMaterial);
+
+    function resize() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const aspect = width / height;
+      const viewHeight = Math.max(4.1, 4.1 / aspect);
+      const viewWidth = viewHeight * aspect;
+      camera.left = -viewWidth / 2;
+      camera.right = viewWidth / 2;
+      camera.top = viewHeight / 2;
+      camera.bottom = -viewHeight / 2;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    }
+
+    window.addEventListener("resize", resize, { passive: true });
+    window.addEventListener("wheel", event => event.preventDefault(), { passive: false });
+    window.addEventListener("contextmenu", event => event.preventDefault());
+    resize();
+
+    const spinDuration = 48;
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      flower.rotation.y += (Math.PI * 2 * clock.getDelta()) / spinDuration;
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
