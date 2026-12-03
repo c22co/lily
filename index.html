@@ -336,6 +336,91 @@
     addInstances(facets.ovals, ovalGeometry, tileMaterial);
     addInstances(facets.glints, boxGeometry, glintMaterial);
 
+    const glowCanvas = document.createElement("canvas");
+    glowCanvas.width = 64;
+    glowCanvas.height = 64;
+    const glowContext = glowCanvas.getContext("2d");
+    const glowGradient = glowContext.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glowGradient.addColorStop(0, "rgba(255,255,255,0.95)");
+    glowGradient.addColorStop(0.16, "rgba(255,255,255,0.75)");
+    glowGradient.addColorStop(0.42, "rgba(255,255,255,0.22)");
+    glowGradient.addColorStop(1, "rgba(255,255,255,0)");
+    glowContext.fillStyle = glowGradient;
+    glowContext.fillRect(0, 0, 64, 64);
+    const glowTexture = new THREE.CanvasTexture(glowCanvas);
+    glowTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const starShape = new THREE.Shape();
+    for (let point = 0; point < 8; point += 1) {
+      const angle = -Math.PI / 2 + (point * Math.PI) / 4;
+      const radius = point % 2 === 0 ? 1 : 0.2;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      if (point === 0) starShape.moveTo(x, y);
+      else starShape.lineTo(x, y);
+    }
+    starShape.closePath();
+    const starGeometry = new THREE.ShapeGeometry(starShape);
+    starGeometry.rotateX(-Math.PI / 2);
+
+    const sparkleLayer = new THREE.Group();
+    flower.add(sparkleLayer);
+    const sparkles = [];
+    const sparklePoints = [
+      [-1.88, 0.35, 0.075, "#ff8fd4"],
+      [1.91, 0.54, 0.09, "#9de9ff"],
+      [-1.47, 1.53, 0.065, "#fff0fa"],
+      [0.30, -1.96, 0.085, "#a9b5ff"],
+      [1.78, -1.03, 0.075, "#ff91dd"],
+      [-0.47, -1.91, 0.07, "#d8c0ff"],
+      [1.13, 1.62, 0.06, "#b3edff"],
+      [-1.94, -0.69, 0.085, "#ffc4e9"],
+      [0.88, -1.78, 0.065, "#fff0fa"],
+      [1.97, -0.12, 0.055, "#d5a5ff"],
+    ];
+
+    for (let index = 0; index < sparklePoints.length; index += 1) {
+      const [x, z, size, tint] = sparklePoints[index];
+      const sparkle = new THREE.Group();
+      sparkle.position.set(x, 0.14, z);
+
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture,
+        color: tint,
+        transparent: true,
+        opacity: 0.76,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+      glow.scale.set(size * 4.2, size * 4.2, 1);
+      glow.position.y = 0.005;
+      sparkle.add(glow);
+
+      const star = new THREE.Mesh(starGeometry, new THREE.MeshBasicMaterial({
+        color: tint,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }));
+      star.scale.setScalar(size);
+      star.position.y = 0.015;
+      sparkle.add(star);
+
+      sparkleLayer.add(sparkle);
+      sparkles.push({
+        sparkle,
+        glow,
+        star,
+        tint,
+        size,
+        phase: index * 1.71,
+        baseX: x,
+        baseZ: z,
+      });
+    }
+
     function resize() {
       const width = window.innerWidth;
       const height = window.innerHeight;
@@ -357,10 +442,23 @@
 
     const spinDuration = 48;
     const clock = new THREE.Clock();
+    let elapsed = 0;
     function animate() {
       requestAnimationFrame(animate);
       const delta = clock.getDelta();
-      if (hasOpened) flower.rotation.y += (Math.PI * 2 * delta) / spinDuration;
+      if (hasOpened) {
+        elapsed += delta;
+        flower.rotation.y += (Math.PI * 2 * delta) / spinDuration;
+        for (const sparkle of sparkles) {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.2 + sparkle.phase);
+          sparkle.sparkle.position.x = sparkle.baseX + Math.sin(elapsed * 0.9 + sparkle.phase) * 0.025;
+          sparkle.sparkle.position.z = sparkle.baseZ + Math.cos(elapsed * 0.8 + sparkle.phase) * 0.025;
+          sparkle.star.rotation.y += delta * (0.6 + pulse * 0.7);
+          sparkle.star.scale.setScalar(sparkle.size * (0.78 + pulse * 0.36));
+          sparkle.glow.material.opacity = 0.35 + pulse * 0.55;
+          sparkle.glow.scale.setScalar(sparkle.size * (3.4 + pulse * 1.4));
+        }
+      }
       renderer.render(scene, camera);
     }
     animate();
